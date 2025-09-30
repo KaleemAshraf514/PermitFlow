@@ -1,0 +1,103 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  users     User[]
+  templates Template[]
+  plan      Plan     @default(FREE)
+  stripeCustomerId String? @unique
+}
+
+model User {
+  id             String        @id @default(cuid())
+  email          String        @unique
+  name           String
+  avatarUrl      String?
+  googleId       String        @unique
+  accessToken    String // Encrypted
+  refreshToken   String // Encrypted
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  organizationId String
+  role           UserRole      @default(USER)
+  generationJobs GenerationJob[]
+}
+
+model Template {
+  id             String        @id @default(cuid())
+  name           String
+  googleDocId    String
+  mappingSchema  Json? // { "Sheet Column Name": "Doc Placeholder" }
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  organizationId String
+  generationJobs GenerationJob[]
+}
+
+model GenerationJob {
+  id             String            @id @default(cuid())
+  status         JobStatus         @default(PENDING)
+  googleSheetId  String
+  selectedRows   Int[] // Array of row numbers
+  createdAt      DateTime          @default(now())
+  completedAt    DateTime?
+  userId         String
+  user           User              @relation(fields: [userId], references: [id])
+  templateId     String
+  template       Template          @relation(fields: [templateId], references: [id])
+  generatedPermits GeneratedPermit[]
+  wipeAt         DateTime? // Set to 24h after completion
+}
+
+model GeneratedPermit {
+  id               String        @id @default(cuid())
+  verificationId   String        @unique @default(uuid()) // For the public QR code link
+  permitName       String        // e.g., "Permit for John Doe"
+  googleDriveFileId String?      // The ID of the final PDF in the user's Drive
+  status           PermitStatus  @default(ACTIVE)
+  createdAt        DateTime      @default(now())
+  job              GenerationJob @relation(fields: [jobId], references: [id])
+  jobId            String
+  metadata         Json // { issuedTo: "John Doe", issuedBy: "Org Name" }
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  WIPED
+}
+
+enum PermitStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+  WIPED_DATA
+}
